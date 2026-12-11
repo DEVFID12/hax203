@@ -1,259 +1,263 @@
 <div align="center">
 
-<img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=700&size=30&pause=900&color=38BDF8&center=true&vCenter=true&width=700&lines=Hax203;WHITE+HAT+SECURITY+TOOLKIT;Analyze.+Audit.+Understand." alt="Hax203 animated title" />
+<img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=800&size=34&duration=2600&pause=900&color=38BDF8&center=true&vCenter=true&width=760&height=70&lines=Hax203;WHITE+HAT+SECURITY+TOOLKIT;SCAN+%E2%80%A2+AUDIT+%E2%80%A2+ANALYZE" alt="Hax203 animated heading" />
+
+<p><b>أداة أمن سيبراني من سطر الأوامر — بسيطة، واضحة، ومتعددة الاستخدامات</b></p>
+<p><b>A lightweight, terminal-based security toolkit built with Python.</b></p>
 
 <p>
-  <strong>أداة أمن سيبراني وايت هات تعمل من سطر الأوامر</strong><br>
-  <strong>A cross-platform, terminal-based White Hat security toolkit</strong>
+  <a href="https://github.com/DEVFID12/Hax203"><img src="https://img.shields.io/badge/Project-Hax203-0f172a?style=for-the-badge&logo=github" alt="Hax203"></a>
+  <img src="https://img.shields.io/badge/Version-1.0.0-0284c7?style=for-the-badge" alt="Version 1.0.0">
+  <img src="https://img.shields.io/badge/Python-3.9%2B-2563eb?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.9+">
+  <img src="https://img.shields.io/badge/Dependencies-Standard%20Library-15803d?style=for-the-badge" alt="No third-party dependencies">
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/Version-1.0.0-0ea5e9?style=for-the-badge" alt="Version 1.0.0">
-  <img src="https://img.shields.io/badge/Python-3.9%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python">
-  <img src="https://img.shields.io/badge/Dependencies-Standard%20Library-16a34a?style=for-the-badge" alt="Standard Library">
-  <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20Kali-64748b?style=for-the-badge" alt="Platforms">
-</p>
-
-<p>
-  <a href="https://t.me/X909L">Telegram</a> •
-  <a href="https://www.youtube.com/@Q1_X23">YouTube</a> •
-  <a href="https://github.com/DEVFID12">GitHub</a> •
-  <a href="https://www.facebook.com/share/1CY3erqFJ9/">Facebook</a>
+  <a href="#-الميزات">الميزات</a> ·
+  <a href="#-التثبيت">التثبيت</a> ·
+  <a href="#-الاستخدام">الاستخدام</a> ·
+  <a href="#-التقارير">التقارير</a> ·
+  <a href="#-الأمان-والاستخدام-المسؤول">الاستخدام المسؤول</a> ·
+  <a href="#-المطور">المطور</a>
 </p>
 
 </div>
 
 ---
 
-<div dir="rtl">
+## ◈ ما هي Hax203؟
 
-## ◈ نبذة عن Hax203
+**Hax203** أداة White Hat Security مكتوبة بلغة **Python**، تجمع في واجهة Terminal واحدة ثلاث مهام للفحص الأمني الأولي:
 
-**Hax203** أداة أمن سيبراني مكتوبة بلغة **Python**، صُممت لتوفير مجموعة من الفحوصات الأمنية الأولية من خلال واجهة Terminal بسيطة ومنظمة.
+- فحص الروابط ومراجعة بعض مؤشرات الخطورة.
+- إجراء تدقيق أمني سلبي للمواقع التي تملكها أو لديك تصريح بفحصها.
+- تحليل ملفات **EXE** و **APK** تحليلاً ثابتاً دون تشغيلها.
 
-تجمع النسخة الحالية بين ثلاثة أقسام رئيسية:
+تعرض الأداة النتائج في تقرير واضح، مع درجة خطورة إرشادية وإمكانية تصدير التقرير بعدة صيغ.
 
-1. **فحص أمان الروابط** وتحليل بعض مؤشرات الخطورة.
-2. **تدقيق أمني سلبي للمواقع** التي تملكها أو لديك تصريح باختبارها.
-3. **تحليل ثابت لملفات EXE وAPK** بحثاً عن مؤشرات قد ترتبط بالبرمجيات الخبيثة أو التجسس.
+> **الحالة الحالية:** الإصدار 1.0.0. اقرأ قسم [حدود الفحص](#-حدود-الفحص) لفهم ما يفحصه هذا الإصدار وما لا يفحصه.
 
-تعمل الأداة من سطر الأوامر، وتحفظ نتائج الفحوصات في تقارير قابلة للقراءة والمشاركة.
-
-> **تنبيه:** Hax203 في إصدارها الحالي أداة فحص أولي وليست بديلاً عن التحليل الجنائي الرقمي أو منصات اختبار الاختراق المتخصصة. النتائج مؤشرات مساعدة وليست إثباتاً قاطعاً على سلامة الملف أو إصابته.
-
-</div>
-
-## ◈ Main Features
+## ◈ الميزات
 
 <table>
-<tr>
-<td width="33%" valign="top">
-
-### 🔗 URL Security Scanner
-
-- HTTP / HTTPS inspection
-- DNS resolution
-- TLS certificate inspection
-- Redirect destination detection
-- IP-based URL indicator
-- Punycode domain indicator
-- Embedded credentials indicator
-- Basic suspicious-page text indicators
-- Risk score
-
-</td>
-<td width="33%" valign="top">
-
-### 🌐 Website Security Audit
-
-- Authorized passive checks
-- HTTP response inspection
-- Security header review
-- Server banner observation
-- DNS lookup
-- TLS version inspection
-- `robots.txt` discovery
-- `security.txt` discovery
-- Findings and risk score
-
-</td>
-<td width="33%" valign="top">
-
-### 📦 EXE / APK Analyzer
-
-- Static file analysis
-- SHA-256 fingerprint
-- File size and type checks
-- Printable string extraction
-- Embedded URL discovery
-- Suspicious string indicators
-- APK archive inspection
-- Sensitive Android permission indicators
-- DEX and native library discovery
-
-</td>
-</tr>
+  <tr>
+    <td width="33%" valign="top">
+      <h3>🔗 URL Scanner</h3>
+      <ul>
+        <li>فحص HTTP وHTTPS</li>
+        <li>حلّ DNS وعرض عناوين IP</li>
+        <li>مراجعة شهادة TLS</li>
+        <li>رصد إعادة التوجيه</li>
+        <li>مؤشرات روابط IP وPunycode</li>
+        <li>رصد بيانات الدخول داخل الرابط</li>
+        <li>درجة خطورة إرشادية</li>
+      </ul>
+    </td>
+    <td width="33%" valign="top">
+      <h3>🌐 Website Audit</h3>
+      <ul>
+        <li>تدقيق سلبي للمواقع المصرح بها</li>
+        <li>مراجعة ترويسات الحماية</li>
+        <li>معلومات استجابة HTTP</li>
+        <li>مراجعة DNS وTLS</li>
+        <li>اكتشاف robots.txt</li>
+        <li>اكتشاف security.txt</li>
+        <li>نتائج وتوصيفات أولية</li>
+      </ul>
+    </td>
+    <td width="33%" valign="top">
+      <h3>📦 EXE / APK Analyzer</h3>
+      <ul>
+        <li>تحليل ثابت دون تشغيل الملف</li>
+        <li>حساب بصمة SHA-256</li>
+        <li>استخراج النصوص المقروءة</li>
+        <li>اكتشاف الروابط المضمنة</li>
+        <li>مراجعة مؤشرات مشبوهة</li>
+        <li>فحص أرشيف APK</li>
+        <li>رصد صلاحيات Android الحساسة</li>
+      </ul>
+    </td>
+  </tr>
 </table>
 
-## ◈ Reports
+## ◈ واجهة الأداة
 
-كل عملية فحص يمكن حفظها بأكثر من صيغة:
+```text
+ _   _ ____  ___ ____  ___ _____
+| | | |  _ \|_ _|___ \/ _ \___ /
+| |_| | |_) || |  __) | | | ||_ \
+|  _  |  __/ | | / __/| |_| |__) |
+|_| |_|_|   |___|_____|\___/____/
 
-| Format | الاستخدام |
-|:---:|---|
-| `HTML` | تقرير منسق للعرض في المتصفح |
-| `JSON` | بيانات منظمة للتحليل والمعالجة |
-| `TXT` | تقرير نصي بسيط |
-| `CSV` | نتائج قابلة للفتح في برامج الجداول |
+       Hax203 | White Hat Security Toolkit
+                 Developer: مشتعل
 
-يتم إنشاء مجلد `reports` تلقائياً عند حفظ التقارير.
+  [1] فحص أمان رابط
+  [2] تدقيق أمني لموقع (بتصريح فقط)
+  [3] تحليل ملف EXE / APK
+  [4] قسم المطور
+  [5] خروج
 
-## ◈ Preview — Workflow
-
-```mermaid
-flowchart TD
-    A([Start Hax203]) --> B{Choose a module}
-    B --> C[URL Security Scanner]
-    B --> D[Authorized Website Audit]
-    B --> E[EXE / APK Static Analyzer]
-    C --> F[Analyze indicators]
-    D --> F
-    E --> F
-    F --> G[Calculate indicative risk score]
-    G --> H{Export report}
-    H --> I[HTML]
-    H --> J[JSON]
-    H --> K[TXT]
-    H --> L[CSV]
-    I --> M([Saved in reports/])
-    J --> M
-    K --> M
-    L --> M
+  Hax203 >
 ```
 
-## ◈ Requirements
+## ◈ التثبيت
 
-- Python **3.9 or newer**
-- Internet connection for URL and website checks
-- No third-party Python packages are required by the current script
+### المتطلبات
 
-## ◈ Installation
+- Python **3.9 أو أحدث**.
+- اتصال بالإنترنت لفحص الروابط والمواقع.
+- لا تحتاج النسخة الحالية إلى تثبيت حزم Python خارجية.
 
-### 1. Clone the repository
+### 1. تنزيل المشروع
 
 ```bash
 git clone https://github.com/DEVFID12/Hax203.git
 cd Hax203
 ```
 
-### 2. Run the tool
+### 2. تشغيل الأداة
 
 **Windows**
-```bash
+```powershell
 python Hax203.py
 ```
 
-**Linux / Kali Linux / Parrot OS**
+**Kali Linux / Parrot OS / Linux**
 ```bash
 python3 Hax203.py
 ```
 
 **Termux**
 ```bash
+pkg update
+pkg install python git
+git clone https://github.com/DEVFID12/Hax203.git
+cd Hax203
 python Hax203.py
 ```
 
-> تأكد من تثبيت Python وإتاحته في PATH قبل التشغيل.
+## ◈ الاستخدام
 
-## ◈ Usage
+يمكنك تشغيل الأداة من القائمة التفاعلية، أو تمرير المهمة مباشرة من سطر الأوامر.
 
-### Interactive menu
-
-```bash
-python Hax203.py
-```
-
-### Scan a URL
+<details>
+<summary><b>🔗 فحص رابط</b></summary>
 
 ```bash
 python Hax203.py --url https://example.com
 ```
 
-### Analyze an EXE file
+يفحص الرابط ويعرض المؤشرات التي استطاع جمعها.
 
-```bash
-python Hax203.py --file sample.exe
-```
+</details>
 
-### Analyze an APK file
-
-```bash
-python Hax203.py --file application.apk
-```
-
-### Run an authorized website audit
+<details>
+<summary><b>🌐 تدقيق موقع تملك تصريحاً بفحصه</b></summary>
 
 ```bash
 python Hax203.py --website https://example.com --authorized
 ```
 
-لا تستخدم خيار `--authorized` إلا إذا كنت مالك الموقع أو لديك تصريح واضح ومسبق بإجراء الفحص.
+لا تستخدم `--authorized` إلا إذا كنت مالك الموقع أو لديك تصريح واضح ومسبق بفحصه.
 
-### Choose report formats
+</details>
+
+<details>
+<summary><b>📦 تحليل ملف EXE</b></summary>
+
+```bash
+python Hax203.py --file sample.exe
+```
+
+</details>
+
+<details>
+<summary><b>📱 تحليل ملف APK</b></summary>
+
+```bash
+python Hax203.py --file application.apk
+```
+
+</details>
+
+<details>
+<summary><b>🧾 اختيار صيغ التقارير ومجلد الحفظ</b></summary>
 
 ```bash
 python Hax203.py --url https://example.com --formats html,json,txt,csv
 ```
 
-### Choose a report directory
-
 ```bash
 python Hax203.py --file application.apk --output reports
 ```
 
-### Display developer information
+</details>
+
+<details>
+<summary><b>👨‍💻 عرض قسم المطور</b></summary>
 
 ```bash
 python Hax203.py --developer
 ```
 
-## ◈ Risk Assessment
+</details>
 
-تعرض Hax203 درجة خطورة إرشادية من **0 إلى 100** اعتماداً على المؤشرات التي يرصدها الفحص.
+## ◈ التقارير
 
-| Score | Level |
-|:---:|:---|
-| `0–19` | منخفض |
-| `20–44` | متوسط |
-| `45–69` | مرتفع |
-| `70–100` | حرج |
+بعد كل عملية من القائمة التفاعلية، يمكنك اختيار صيغة أو أكثر لحفظ النتيجة.
 
-**مهم:** هذه الدرجة ليست احتمالاً إحصائياً للإصابة، ولا تمثل حكماً نهائياً على الموقع أو الملف. قد تظهر مؤشرات سليمة في برامج مشروعة، وقد تفشل الفحوصات الثابتة في اكتشاف تهديدات مخفية أو متعددة المراحل.
+| الصيغة | مناسبة لـ |
+|:---:|---|
+| **HTML** | عرض تقرير منسق في المتصفح |
+| **JSON** | حفظ البيانات المنظمة ومعالجتها |
+| **TXT** | قراءة النتائج كنص |
+| **CSV** | فتح النتائج في برامج الجداول |
 
-## ◈ Privacy & Safety
+تُحفظ التقارير افتراضياً داخل مجلد `reports`، ويُنشأ المجلد تلقائياً عند الحاجة.
 
-- لا تشغّل الأداة ملفات EXE أو APK التي تحللها.
-- تحليل EXE وAPK في هذا الإصدار **تحليل ثابت**.
-- لا ترفع الأداة الملفات تلقائياً إلى خدمات خارجية.
-- فحص الروابط والمواقع يتطلب إرسال طلبات شبكة إلى الوجهة المحددة.
-- قد يتضمن التقرير عناوين وروابط ونصوصاً مستخرجة من الملف أو الموقع؛ راجع التقرير قبل مشاركته.
-- لا تعتبر نتيجة الفحص ضماناً بأن الملف آمن أو خالٍ من التجسس.
+## ◈ فهم درجة الخطورة
 
-## ◈ Authorized Use Only
+تعرض الأداة درجة إرشادية من **0 إلى 100** وفق المؤشرات التي رصدتها أثناء الفحص.
 
-Hax203 مخصصة للتعلم والفحص الأمني المسؤول.
+| الدرجة | التصنيف |
+|:---:|---|
+| 0–19 | منخفض |
+| 20–44 | متوسط |
+| 45–69 | مرتفع |
+| 70–100 | حرج |
 
-**لا تستخدم تدقيق المواقع إلا على الأنظمة التي تملكها أو لديك تصريح صريح من مالكها.** يتحمل المستخدم مسؤولية التأكد من أن الفحص قانوني ومسموح به، والالتزام بنطاق التصريح.
+**هذه الدرجة ليست احتمالاً إحصائياً للإصابة ولا حكماً نهائياً.** وجود مؤشر لا يعني بالضرورة أن الملف خبيث، وعدم ظهور مؤشرات لا يثبت أن الملف آمن.
+
+## ◈ حدود الفحص
+
+للحفاظ على الدقة والشفافية، هذه هي حدود الإصدار الحالي:
+
+- فحص المواقع **سلبي ومحدود**؛ لا ينفذ استغلالاً للثغرات ولا اختبارات كلمات مرور.
+- فحص EXE وAPK **ثابت**؛ لا يشغّل الملفات ولا يثبت التطبيقات.
+- تحليل APK الحالي يقرأ بنية الأرشيف ويفحص مؤشرات الصلاحيات المتاحة في الـManifest؛ وقد لا يفك ترميز كل صيغ Android الثنائية.
+- مؤشرات التجسس مبنية على أسماء وصلاحيات ونصوص ظاهرة؛ وقد تفوتها تقنيات الإخفاء أو السلوك الديناميكي.
+- فحص الروابط يعتمد على الاستجابة المتاحة وقت الفحص، ولا يضمن اكتشاف كل صفحات التصيد أو المواقع الضارة.
+- لا تتضمن النسخة الحالية فحصاً شاملاً للثغرات أو تحليلاً داخل Sandbox.
+
+## ◈ الأمان والخصوصية والاستخدام المسؤول
+
+- لا تشغّل الأداة الملفات التي تحللها.
+- لا ترفع الأداة ملفات EXE أو APK تلقائياً إلى خدمة خارجية.
+- فحص الرابط أو الموقع يرسل طلبات شبكة إلى الوجهة التي أدخلتها.
+- قد يحتوي التقرير على روابط أو نصوص مستخرجة من الملف أو الموقع؛ راجعه قبل مشاركته.
+- افحص فقط المواقع والأنظمة التي تملكها أو لديك تصريح صريح باختبارها.
+- استخدم النتائج كإشارات للمراجعة، وليس كضمان أمني.
 
 ---
 
-<div dir="rtl">
+<div align="center">
 
-## ◈ قسم المطور | Developer
+## ◈ المطور
 
-**مشتعل — مشتغل بالأمن السيبراني الأخلاقي**
+### مشتعل
 
-A channel by an Arab Muslim Ethical hacker seeking to spread goodness and sound technology among you, to steer clear of the children of the clowns.
+**A channel by an Arab Muslim Ethical hacker seeking to spread goodness and sound technology among you, to steer clear of the children of the clowns.**
 
 قناة يديرها هاكر أخلاقي عربي مسلم يسعى لنشر الخير والتكنولوجيا السليمة بينكم، لتجنب أبناء المهرجين.
 
@@ -261,17 +265,17 @@ A channel by an Arab Muslim Ethical hacker seeking to spread goodness and sound 
 
 <div align="center">
 
-| Platform | Official link |
+| المنصة | الرابط |
 |:---:|:---|
-| Telegram | [t.me/X909L](https://t.me/X909L) |
+| Telegram | [X909L](https://t.me/X909L) |
 | YouTube | [@Q1_X23](https://www.youtube.com/@Q1_X23) |
 | GitHub | [DEVFID12](https://github.com/DEVFID12) |
-| Facebook | [Developer page](https://www.facebook.com/share/1CY3erqFJ9/) |
+| Facebook | [صفحة المطور](https://www.facebook.com/share/1CY3erqFJ9/) |
 
 <br>
 
-**Hax203** · Built with Python · Developer: **مشتعل**
+**Hax203** · Python White Hat Security Toolkit
 
-<sub>Use knowledge responsibly. Build, protect, and spread good technology.</sub>
+<sub>Learn responsibly. Analyze carefully. Help make technology safer.</sub>
 
 </div>
