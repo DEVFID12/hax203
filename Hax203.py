@@ -1,471 +1,1976 @@
+
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
 import argparse
 import csv
-import datetime as dt
+import datetime
 import hashlib
 import html
+import ipaddress
 import json
+import math
 import os
 import re
 import shutil
 import socket
 import ssl
+import struct
+import subprocess
 import sys
-import textwrap
 import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
-from xml.etree import ElementTree
 
-APP_NAME = "Hax203"
+APP = "Hax203"
+VERSION = "2.1.0"
 DEVELOPER = "مشتعل"
-VERSION = "1.0.0"
 TIMEOUT = 12
-MAX_DOWNLOAD = 8 * 1024 * 1024
+MAX_FILE_SIZE = 300 * 1024 * 1024
+MAX_RESPONSE = 512 * 1024
 
-DEVELOPER_INFO = {
-    "description_en": "A channel by an Arab Muslim Ethical hacker seeking to spread goodness and sound technology among you, to steer clear of the children of the clowns.",
-    "description_ar": "قناة يديرها هاكر أخلاقي عربي مسلم يسعى لنشر الخير والتكنولوجيا السليمة بينكم، لتجنب أبناء المهرجين.",
-    "Telegram": "https://t.me/X909L",
-    "YouTube": "https://www.youtube.com/@Q1_X23",
-    "GitHub": "https://github.com/DEVFID12",
-    "Facebook": "https://www.facebook.com/share/1CY3erqFJ9/",
+WEIGHT = {
+    "critical": 40,
+    "high": 25,
+    "medium": 12,
+    "low": 5,
+    "info": 0
 }
 
-RISK_WORDS = {
-    "high": [
-        "keylogger", "stealer", "credential", "password", "wallet.dat",
-        "ransom", "encryptfiles", "screen_capture", "screenshot",
-        "mic_record", "audio_record", "camera", "webcam", "telegram bot token",
-        "discord.com/api/webhooks", "pastebin.com/raw"
-    ],
-    "medium": [
-        "powershell -enc", "frombase64string", "virtualalloc", "writeprocessmemory",
-        "createremotethread", "schtasks", "startup", "runonce", "appdata",
-        "accessibilityservice", "deviceadmin", "boot_completed",
-        "getdeviceid", "getaccounts", "getcontacts", "record_audio",
-        "read_sms", "send_sms", "requestinstallpackages"
-    ],
+HEADERS = {
+    "strict-transport-security": (
+        "HSTS",
+        "medium",
+        "فعّل HSTS بعد التأكد من أن جميع صفحات الموقع تعمل عبر HTTPS."
+    ),
+    "content-security-policy": (
+        "CSP",
+        "medium",
+        "أضف سياسة CSP مناسبة، واختبرها أولاً بوضع Report-Only."
+    ),
+    "x-content-type-options": (
+        "X-Content-Type-Options",
+        "low",
+        "أضف X-Content-Type-Options: nosniff."
+    ),
+    "referrer-policy": (
+        "Referrer-Policy",
+        "low",
+        "اضبط Referrer-Policy بما يناسب التطبيق."
+    ),
+    "permissions-policy": (
+        "Permissions-Policy",
+        "low",
+        "قيّد صلاحيات المتصفح التي لا يحتاجها الموقع."
+    )
 }
 
-SUSPICIOUS_PERMISSIONS = {
-    "android.permission.READ_SMS": "قراءة الرسائل النصية",
-    "android.permission.RECEIVE_SMS": "استقبال الرسائل النصية",
-    "android.permission.SEND_SMS": "إرسال الرسائل النصية",
+SENSITIVE_PATHS = [
+    ("/.env", "ملف إعدادات قد يحتوي مفاتيح وأسراراً", "critical"),
+    ("/.git/HEAD", "بيانات مستودع Git", "high"),
+    ("/.svn/entries", "بيانات مستودع SVN", "high"),
+    ("/backup.zip", "نسخة احتياطية محتملة", "critical"),
+    ("/backup.tar.gz", "نسخة احتياطية محتملة", "critical"),
+    ("/site-backup.zip", "نسخة احتياطية محتملة", "critical"),
+    ("/database.sql", "نسخة قاعدة بيانات", "critical"),
+    ("/db.sql", "نسخة قاعدة بيانات", "critical"),
+    ("/dump.sql", "تفريغ قاعدة بيانات", "critical"),
+    ("/config.php.bak", "نسخة احتياطية من الإعدادات", "critical"),
+    ("/config.yml", "ملف إعدادات محتمل", "high"),
+    ("/web.config", "ملف إعدادات خادم", "high"),
+    ("/id_rsa", "مفتاح SSH خاص محتمل", "critical"),
+    ("/.DS_Store", "ملف بيانات مجلدات", "low"),
+    ("/phpinfo.php", "صفحة معلومات PHP", "medium"),
+    ("/server-status", "صفحة حالة الخادم", "medium"),
+    ("/composer.lock", "ملف اعتماديات مكشوف", "info"),
+    ("/package-lock.json", "ملف اعتماديات مكشوف", "info"),
+    ("/.npmrc", "إعدادات npm قد تحتوي رمز وصول", "high"),
+    ("/.htpasswd", "ملف بيانات مصادقة محتمل", "critical"),
+    ("/wp-config.php.bak", "نسخة احتياطية لإعدادات WordPress", "critical"),
+    ("/wp-config.php.old", "نسخة قديمة لإعدادات WordPress", "critical"),
+    ("/backup.sql", "نسخة قاعدة بيانات", "critical")
+]
+
+ANDROID_PERMISSIONS = {
+    "android.permission.READ_SMS": "قراءة الرسائل",
+    "android.permission.RECEIVE_SMS": "استقبال الرسائل",
+    "android.permission.SEND_SMS": "إرسال الرسائل",
     "android.permission.READ_CALL_LOG": "قراءة سجل المكالمات",
     "android.permission.WRITE_CALL_LOG": "تعديل سجل المكالمات",
     "android.permission.READ_CONTACTS": "قراءة جهات الاتصال",
+    "android.permission.WRITE_CONTACTS": "تعديل جهات الاتصال",
     "android.permission.RECORD_AUDIO": "تسجيل الصوت",
     "android.permission.CAMERA": "استخدام الكاميرا",
     "android.permission.ACCESS_FINE_LOCATION": "الوصول الدقيق للموقع",
     "android.permission.ACCESS_COARSE_LOCATION": "الوصول التقريبي للموقع",
-    "android.permission.READ_PHONE_STATE": "قراءة حالة/معرّفات الهاتف",
+    "android.permission.READ_PHONE_STATE": "قراءة حالة الهاتف",
+    "android.permission.READ_EXTERNAL_STORAGE": "قراءة الملفات",
+    "android.permission.WRITE_EXTERNAL_STORAGE": "تعديل الملفات",
+    "android.permission.MANAGE_EXTERNAL_STORAGE": "إدارة ملفات الجهاز",
     "android.permission.REQUEST_INSTALL_PACKAGES": "طلب تثبيت تطبيقات أخرى",
     "android.permission.SYSTEM_ALERT_WINDOW": "عرض نوافذ فوق التطبيقات",
+    "android.permission.RECEIVE_BOOT_COMPLETED": "العمل بعد إعادة التشغيل",
+    "android.permission.QUERY_ALL_PACKAGES": "استعلام واسع عن التطبيقات",
     "android.permission.BIND_ACCESSIBILITY_SERVICE": "خدمة إمكانية الوصول",
-    "android.permission.RECEIVE_BOOT_COMPLETED": "العمل بعد إعادة تشغيل الجهاز",
-    "android.permission.BIND_DEVICE_ADMIN": "صلاحيات مسؤول الجهاز",
+    "android.permission.BIND_DEVICE_ADMIN": "مسؤول الجهاز"
 }
 
-SECURITY_HEADERS = {
-    "strict-transport-security": "HSTS",
-    "content-security-policy": "Content Security Policy",
-    "x-content-type-options": "X-Content-Type-Options",
-    "x-frame-options": "X-Frame-Options",
-    "referrer-policy": "Referrer-Policy",
-    "permissions-policy": "Permissions-Policy",
+INDICATORS = {
+    "high": [
+        "keylogger",
+        "credentialstealer",
+        "ransomware",
+        "stealer",
+        "wallet.dat",
+        "createremotethread",
+        "writeprocessmemory",
+        "setwindowshookex",
+        "getasynckeystate",
+        "encryptfiles"
+    ],
+    "medium": [
+        "powershell -enc",
+        "frombase64string",
+        "virtualalloc",
+        "schtasks",
+        "currentversion\\run",
+        "runonce",
+        "getdeviceid",
+        "getcontacts",
+        "getaccounts",
+        "accessibilityservice",
+        "requestinstallpackages",
+        "boot_completed"
+    ]
 }
 
-def now_iso():
-    return dt.datetime.now(dt.timezone.utc).astimezone().isoformat(timespec="seconds")
 
-def banner():
-    print(r"""
+def timestamp():
+    return datetime.datetime.now(
+        datetime.timezone.utc
+    ).astimezone().isoformat(timespec="seconds")
+
+
+def report_new(tool, target):
+    return {
+        "tool": tool,
+        "version": VERSION,
+        "target": str(target),
+        "created_at": timestamp(),
+        "findings": [],
+        "details": {}
+    }
+
+
+def add(report, severity, title, evidence,
+        impact="", fix="", confidence="متوسط",
+        reference=""):
+
+    report["findings"].append({
+        "severity": severity,
+        "title": title,
+        "evidence": str(evidence)[:1500],
+        "impact": impact,
+        "remediation": fix,
+        "confidence": confidence,
+        "reference": reference
+    })
+
+
+def finish(report):
+    findings = report["findings"]
+
+    report["finding_count"] = len(findings)
+
+    report["risk_score"] = min(
+        100,
+        sum(WEIGHT.get(x["severity"], 0) for x in findings)
+    )
+
+    highest = max(
+        findings,
+        key=lambda x: WEIGHT.get(x["severity"], 0),
+        default=None
+    )
+
+    report["highest_severity"] = (
+        highest["severity"] if highest else "info"
+    )
+
+    names = {
+        "critical": "حرج",
+        "high": "مرتفع",
+        "medium": "متوسط",
+        "low": "منخفض",
+        "info": "معلومات"
+    }
+
+    report["risk_level_ar"] = names[
+        report["highest_severity"]
+    ]
+
+    if findings:
+        report["verdict"] = "تم رصد نتائج تحتاج مراجعة."
+    else:
+        report["verdict"] = (
+            "لم يتم رصد نتائج ضمن الاختبارات المنفذة. "
+            "هذا لا يثبت أن الهدف آمن."
+        )
+
+    return report
+
+
+def normalize_url(value):
+    value = value.strip()
+
+    if not value:
+        raise ValueError("الرابط فارغ.")
+
+    if "://" not in value:
+        value = "https://" + value
+
+    parsed = urllib.parse.urlsplit(value)
+
+    if parsed.scheme.lower() not in ("http", "https"):
+        raise ValueError("المسموح HTTP أو HTTPS فقط.")
+
+    if not parsed.hostname:
+        raise ValueError("اسم النطاق غير صالح.")
+
+    if parsed.username or parsed.password:
+        raise ValueError("لا تضع بيانات دخول داخل الرابط.")
+
+    try:
+        parsed.port
+    except ValueError:
+        raise ValueError("منفذ الاتصال غير صالح.")
+
+    return urllib.parse.urlunsplit((
+        parsed.scheme.lower(),
+        parsed.netloc,
+        parsed.path or "/",
+        parsed.query,
+        ""
+    ))
+
+
+def resolve_host(host):
+    try:
+        return sorted({
+            x[4][0]
+            for x in socket.getaddrinfo(
+                host, None,
+                type=socket.SOCK_STREAM
+            )
+        })
+    except Exception:
+        return []
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def request_url(url, method="GET", max_bytes=MAX_RESPONSE,
+                same_host=None, headers=None):
+
+    current = url
+    redirects = []
+
+    opener = urllib.request.build_opener(
+        urllib.request.HTTPSHandler(
+            context=ssl.create_default_context()
+        ),
+        NoRedirect()
+    )
+
+    for _ in range(6):
+
+        request_headers = {
+            "User-Agent": "Hax203/2.1 authorized-security-audit",
+            "Accept": "*/*"
+        }
+
+        if headers:
+            request_headers.update(headers)
+
+        req = urllib.request.Request(
+            current,
+            headers=request_headers,
+            method=method
+        )
+
+        try:
+            response = opener.open(req, timeout=TIMEOUT)
+            status = response.status
+            response_headers = dict(response.headers.items())
+            final_url = response.geturl()
+
+            body = (
+                response.read(max_bytes)
+                if method != "HEAD"
+                else b""
+            )
+
+            response.close()
+
+        except urllib.error.HTTPError as exc:
+            status = exc.code
+            response_headers = dict(exc.headers.items())
+            final_url = exc.geturl()
+
+            body = (
+                exc.read(max_bytes)
+                if method != "HEAD"
+                else b""
+            )
+
+            exc.close()
+
+        except Exception as exc:
+            return {
+                "error": f"{type(exc).__name__}: {exc}",
+                "redirects": redirects
+            }
+
+        location = next(
+            (
+                v for k, v in response_headers.items()
+                if k.lower() == "location"
+            ),
+            None
+        )
+
+        if status in (301, 302, 303, 307, 308) and location:
+
+            next_url = urllib.parse.urljoin(
+                current, location
+            )
+
+            next_host = urllib.parse.urlsplit(
+                next_url
+            ).hostname
+
+            if same_host and (
+                not next_host
+                or next_host.lower() != same_host.lower()
+            ):
+                return {
+                    "status": status,
+                    "headers": response_headers,
+                    "final_url": current,
+                    "body": body,
+                    "redirects": redirects,
+                    "external_redirect": next_url
+                }
+
+            redirects.append(next_url)
+            current = next_url
+            continue
+
+        return {
+            "status": status,
+            "headers": response_headers,
+            "final_url": final_url,
+            "body": body,
+            "redirects": redirects
+        }
+
+    return {"error": "تجاوز حد إعادة التوجيه."}
+
+
+def scan_url(url):
+    report = report_new("URL Safety Analysis", url)
+
+    parsed = urllib.parse.urlsplit(url)
+    host = parsed.hostname
+
+    report["details"]["host"] = host
+    report["details"]["dns"] = resolve_host(host)
+    report["details"]["scheme"] = parsed.scheme
+
+    if parsed.scheme != "https":
+        add(
+            report,
+            "medium",
+            "الاتصال غير مشفر",
+            "الرابط يستخدم HTTP.",
+            "يمكن اعتراض البيانات أثناء النقل.",
+            "استخدم HTTPS.",
+            "عالٍ"
+        )
+
+    try:
+        ipaddress.ip_address(host)
+
+        add(
+            report,
+            "low",
+            "الرابط يستخدم عنوان IP مباشرة",
+            host,
+            "يصعب التحقق من هوية الجهة المالكة.",
+            "تحقق من مصدر الرابط.",
+            "عالٍ"
+        )
+
+    except ValueError:
+        pass
+
+    if host.startswith("xn--") or ".xn--" in host:
+        add(
+            report,
+            "medium",
+            "اسم نطاق Punycode",
+            host,
+            "قد يخفي تشابهاً بصرياً مع نطاق معروف.",
+            "تحقق من الاسم الحقيقي للنطاق.",
+            "متوسط"
+        )
+
+    decoded = urllib.parse.unquote(url).lower()
+
+    terms = [
+        "login", "verify", "secure", "account",
+        "wallet", "password", "signin",
+        "confirm", "billing", "auth"
+    ]
+
+    matches = [x for x in terms if x in decoded]
+
+    if matches:
+        add(
+            report,
+            "info",
+            "كلمات مرتبطة بتسجيل الدخول",
+            ", ".join(matches),
+            "وجود هذه الكلمات لا يثبت التصيد.",
+            "تحقق من النطاق والجهة المرسلة.",
+            "منخفض"
+        )
+
+    if len(url) > 180:
+        add(
+            report,
+            "low",
+            "رابط طويل بشكل غير معتاد",
+            f"الطول: {len(url)}",
+            "قد يصعب التحقق من وجهته.",
+            "افحص النطاق والمعلمات.",
+            "منخفض"
+        )
+
+    response = request_url(
+        url,
+        max_bytes=65536,
+        same_host=host
+    )
+
+    if "error" in response:
+
+        report["details"]["connection_error"] = response["error"]
+
+        add(
+            report,
+            "info",
+            "تعذر إكمال الاتصال",
+            response["error"],
+            "لا تتوفر أدلة كافية للحكم.",
+            "أعد المحاولة لاحقاً.",
+            "عالٍ"
+        )
+
+    else:
+
+        report["details"]["http_status"] = response["status"]
+        report["details"]["final_url"] = response["final_url"]
+        report["details"]["redirects"] = response["redirects"]
+
+        if response.get("external_redirect"):
+            add(
+                report,
+                "medium",
+                "إعادة توجيه إلى نطاق مختلف",
+                response["external_redirect"],
+                "قد تكون مشروعة أو مضللة.",
+                "تحقق من النطاق النهائي.",
+                "عالٍ"
+            )
+
+        if response["status"] >= 500:
+            add(
+                report,
+                "info",
+                "خطأ داخلي في الخادم",
+                f"HTTP {response['status']}",
+                "قد يشير إلى تعطل الخدمة.",
+                "راجع سجلات الخادم.",
+                "عالٍ"
+            )
+
+    report["details"]["important"] = (
+        "لا يستخدم هذا الفحص قاعدة بيانات عالمية للتصيد أو السمعة. "
+        "لا تعتبر النتيجة شهادة أمان."
+    )
+
+    return finish(report)
+
+
+def tls_check(host, port):
+    context = ssl.create_default_context()
+
+    with socket.create_connection(
+        (host, port),
+        timeout=TIMEOUT
+    ) as raw:
+
+        with context.wrap_socket(
+            raw,
+            server_hostname=host
+        ) as sock:
+
+            cert = sock.getpeercert()
+
+            return {
+                "version": sock.version(),
+                "cipher": sock.cipher(),
+                "not_after": cert.get("notAfter"),
+                "issuer": cert.get("issuer"),
+                "subject": cert.get("subject")
+            }
+
+
+def audit_website(url, authorized=False, deep=False):
+
+    if not authorized:
+        raise PermissionError(
+            "يجب أن تملك الموقع أو تحصل على تصريح مكتوب."
+        )
+
+    report = report_new(
+        "Authorized Website Security Audit",
+        url
+    )
+
+    parsed = urllib.parse.urlsplit(url)
+    host = parsed.hostname
+
+    ips = resolve_host(host)
+
+    report["details"]["dns"] = ips
+
+    if not ips:
+        add(
+            report,
+            "info",
+            "تعذر حل DNS",
+            host,
+            "لم يتم الحصول على عنوان الخادم.",
+            "راجع إعدادات DNS.",
+            "عالٍ"
+        )
+        return finish(report)
+
+    main = request_url(
+        url,
+        max_bytes=MAX_RESPONSE,
+        same_host=host
+    )
+
+    if "error" in main:
+        add(
+            report,
+            "info",
+            "تعذر جلب الصفحة الرئيسية",
+            main["error"],
+            "لا يمكن استنتاج أمان الموقع من فشل الاتصال.",
+            "تحقق من توفر الموقع.",
+            "عالٍ"
+        )
+        return finish(report)
+
+    headers = {
+        k.lower(): v
+        for k, v in main["headers"].items()
+    }
+
+    report["details"]["http_status"] = main["status"]
+    report["details"]["final_url"] = main["final_url"]
+    report["details"]["redirects"] = main["redirects"]
+
+    if parsed.scheme == "https":
+
+        try:
+            report["details"]["tls"] = tls_check(
+                host,
+                parsed.port or 443
+            )
+
+        except Exception as exc:
+            add(
+                report,
+                "high",
+                "تعذر التحقق من TLS",
+                str(exc),
+                "قد تكون الشهادة غير صالحة أو الاتصال معطوباً.",
+                "تحقق من الشهادة وسلسلة الثقة واسم النطاق.",
+                "عالٍ"
+            )
+
+    else:
+        add(
+            report,
+            "high",
+            "الموقع لا يستخدم HTTPS",
+            url,
+            "قد تنتقل بيانات المستخدم دون تشفير.",
+            "فعّل HTTPS.",
+            "عالٍ"
+        )
+
+    for key, (name, severity, fix) in HEADERS.items():
+
+        if key not in headers:
+            add(
+                report,
+                severity,
+                f"ترويسة حماية مفقودة: {name}",
+                f"لم تظهر {name} في الاستجابة.",
+                "غياب الترويسة لا يثبت وجود ثغرة قابلة للاستغلال.",
+                fix,
+                "عالٍ"
+            )
+
+    if (
+        "x-frame-options" not in headers
+        and "content-security-policy" not in headers
+    ):
+        add(
+            report,
+            "medium",
+            "لا توجد حماية ظاهرة من Clickjacking",
+            "لم تظهر X-Frame-Options أو CSP.",
+            "قد يسمح بتضمين الصفحة داخل إطار.",
+            "اضبط CSP frame-ancestors.",
+            "متوسط"
+        )
+
+    if "server" in headers or "x-powered-by" in headers:
+
+        exposed = {
+            "server": headers.get("server", ""),
+            "x-powered-by": headers.get("x-powered-by", "")
+        }
+
+        add(
+            report,
+            "low",
+            "كشف معلومات تقنية",
+            json.dumps(exposed),
+            "قد تساعد المعلومات في تحديد تقنيات الخادم.",
+            "قلل تفاصيل إصدارات الخادم المكشوفة.",
+            "عالٍ"
+        )
+
+    cookies = [
+        value
+        for key, value in main["headers"].items()
+        if key.lower() == "set-cookie"
+    ]
+
+    for cookie in cookies:
+
+        low = cookie.lower()
+
+        missing = [
+            flag for flag in (
+                "secure", "httponly", "samesite"
+            )
+            if flag not in low
+        ]
+
+        if missing:
+            add(
+                report,
+                "medium",
+                "خصائص Cookie غير مكتملة",
+                ", ".join(missing),
+                "قد تزيد احتمالات إساءة استخدام ملفات الجلسات.",
+                "راجع Secure وHttpOnly وSameSite.",
+                "عالٍ"
+            )
+
+    origin = headers.get("access-control-allow-origin")
+    credentials = headers.get(
+        "access-control-allow-credentials", ""
+    ).lower()
+
+    if origin == "*" and credentials == "true":
+        add(
+            report,
+            "high",
+            "إعداد CORS يحتاج مراجعة",
+            "Wildcard origin مع credentials.",
+            "إعداد غير مناسب للبيانات الخاصة.",
+            "حدد Origins موثوقة ولا تسمح بالاعتمادات إلا عند الحاجة.",
+            "عالٍ"
+        )
+
+    elif origin == "*":
+        add(
+            report,
+            "low",
+            "CORS يسمح لجميع Origins",
+            origin,
+            "قد يكون طبيعياً للموارد العامة.",
+            "اقصر Origins إذا كانت البيانات غير عامة.",
+            "متوسط"
+        )
+
+    if (
+        "content-security-policy" in headers
+        and "unsafe-inline" in headers[
+            "content-security-policy"
+        ].lower()
+    ):
+        add(
+            report,
+            "medium",
+            "CSP تستخدم unsafe-inline",
+            headers["content-security-policy"][:500],
+            "قد تقل فاعلية CSP ضد بعض سيناريوهات XSS.",
+            "استخدم Nonces أو Hashes.",
+            "متوسط"
+        )
+
+    for path in (
+        "/robots.txt",
+        "/sitemap.xml",
+        "/.well-known/security.txt"
+    ):
+
+        target = urllib.parse.urljoin(
+            url.rstrip("/") + "/",
+            path.lstrip("/")
+        )
+
+        response = request_url(
+            target,
+            max_bytes=32768,
+            same_host=host
+        )
+
+        if (
+            "error" not in response
+            and response["status"] == 200
+        ):
+
+            body = response["body"].decode(
+                "utf-8", "replace"
+            )
+
+            report["details"][path] = body[:2500]
+
+            if path == "/robots.txt":
+
+                paths = re.findall(
+                    r"(?im)^Disallow:\s*(\S+)",
+                    body
+                )
+
+                if paths:
+                    add(
+                        report,
+                        "info",
+                        "مسارات مذكورة في robots.txt",
+                        ", ".join(paths[:20]),
+                        "قد تكشف أسماء مسارات، لكنها ليست ثغرة بحد ذاتها.",
+                        "لا تضع أسراراً في مسارات عامة.",
+                        "عالٍ"
+                    )
+
+    if deep:
+
+        exposed = []
+
+        for path, description, severity in SENSITIVE_PATHS:
+
+            target = urllib.parse.urljoin(
+                url.rstrip("/") + "/",
+                path.lstrip("/")
+            )
+
+            response = request_url(
+                target,
+                method="GET",
+                max_bytes=1,
+                same_host=host,
+                headers={"Range": "bytes=0-0"}
+            )
+
+            if "error" in response:
+                continue
+
+            status = response["status"]
+
+            ctype = next(
+                (
+                    v for k, v in response["headers"].items()
+                    if k.lower() == "content-type"
+                ),
+                ""
+            )
+
+            length = next(
+                (
+                    v for k, v in response["headers"].items()
+                    if k.lower() == "content-length"
+                ),
+                ""
+            )
+
+            if status in (200, 206):
+
+                entry = {
+                    "path": path,
+                    "url": target,
+                    "status": status,
+                    "content_type": ctype,
+                    "content_length": length
+                }
+
+                exposed.append(entry)
+
+                add(
+                    report,
+                    severity,
+                    f"مسار حساس متاح للعامة: {path}",
+                    (
+                        f"HTTP {status}; "
+                        f"Content-Type={ctype}; "
+                        f"Content-Length={length or 'غير معلن'}"
+                    ),
+                    f"{description}. قد يؤدي ذلك إلى كشف بيانات حساسة.",
+                    (
+                        "امنع الوصول العام فوراً، وانقل الملف خارج "
+                        "مجلد الويب، وغيّر أي أسرار ربما كُشفت، "
+                        "وراجع سجلات الوصول."
+                    ),
+                    "عالٍ",
+                    target
+                )
+
+            elif status == 403:
+                report["details"].setdefault(
+                    "blocked_paths", []
+                ).append(path)
+
+        report["details"]["exposed_paths"] = exposed
+
+        body = main["body"].decode(
+            "utf-8", "ignore"
+        ).lower()
+
+        if (
+            "index of /" in body
+            or "directory listing for" in body
+        ):
+            add(
+                report,
+                "high",
+                "احتمال تفعيل استعراض المجلدات",
+                "ظهرت عبارة Index of أو Directory listing.",
+                "قد يسمح للزوار باستعراض ملفات المجلد.",
+                "عطّل Directory Listing.",
+                "عالٍ"
+            )
+
+    report["scope_note"] = (
+        "الفحص محدود وغير تدميري. لا يتم استغلال الثغرات، "
+        "ولا تجاوز تسجيل الدخول، ولا تنزيل محتوى الملفات الحساسة."
+    )
+
+    return finish(report)
+
+
+def strings_from_bytes(data, minimum=5):
+    pattern = (
+        rb"[\x20-\x7e]{"
+        + str(minimum).encode()
+        + rb",}"
+    )
+
+    return [
+        x.decode("ascii", "ignore")
+        for x in re.findall(pattern, data)
+    ]
+
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+
+    with open(path, "rb") as file:
+        for block in iter(
+            lambda: file.read(1024 * 1024),
+            b""
+        ):
+            digest.update(block)
+
+    return digest.hexdigest()
+
+
+def entropy(data):
+    if not data:
+        return 0
+
+    counts = [0] * 256
+
+    for byte in data:
+        counts[byte] += 1
+
+    total = len(data)
+
+    return -sum(
+        (count / total) * math.log2(count / total)
+        for count in counts if count
+    )
+
+
+def run_command(command, timeout=30):
+    try:
+        return subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False
+        )
+    except Exception:
+        return None
+
+
+def analyze_apk(path, report):
+
+    try:
+        archive = zipfile.ZipFile(path)
+
+    except zipfile.BadZipFile:
+        add(
+            report,
+            "critical",
+            "ملف APK غير صالح",
+            "تعذر فتح الملف كأرشيف ZIP.",
+            "قد يكون الملف تالفاً أو مزيف الامتداد.",
+            "لا تثبته قبل الحصول على نسخة سليمة.",
+            "عالٍ"
+        )
+        return
+
+    with archive:
+
+        names = archive.namelist()
+
+        report["details"]["apk_file_count"] = len(names)
+
+        if "AndroidManifest.xml" not in names:
+            add(
+                report,
+                "high",
+                "AndroidManifest.xml غير موجود",
+                "لم يتم العثور على Manifest.",
+                "تعذر تحليل صلاحيات التطبيق.",
+                "تحقق من نوع الملف.",
+                "عالٍ"
+            )
+            return
+
+        manifest = archive.read(
+            "AndroidManifest.xml"
+        )
+
+        permissions = set()
+
+        text = manifest.decode(
+            "utf-8", "ignore"
+        )
+
+        utf16 = manifest.decode(
+            "utf-16le", "ignore"
+        )
+
+        combined = text + " " + utf16
+
+        for permission in ANDROID_PERMISSIONS:
+
+            if (
+                permission in combined
+                or permission.encode() in manifest
+            ):
+                permissions.add(permission)
+
+        report["details"]["permissions"] = [
+            {
+                "permission": p,
+                "meaning": ANDROID_PERMISSIONS[p]
+            }
+            for p in sorted(permissions)
+        ]
+
+        for permission in sorted(permissions):
+
+            severity = (
+                "high"
+                if permission in (
+                    "android.permission.SEND_SMS",
+                    "android.permission.READ_SMS",
+                    "android.permission.BIND_ACCESSIBILITY_SERVICE",
+                    "android.permission.MANAGE_EXTERNAL_STORAGE"
+                )
+                else "medium"
+            )
+
+            add(
+                report,
+                severity,
+                f"صلاحية حساسة: {permission}",
+                ANDROID_PERMISSIONS[permission],
+                "قد تكون الصلاحية مشروعة، لكنها تتيح وصولاً حساساً.",
+                "قارن الصلاحية بوظيفة التطبيق وافحص طريقة استخدامها.",
+                "عالٍ"
+            )
+
+        # Binary XML decoding is delegated to Android tools when available.
+        decoded_manifest = None
+
+        aapt = shutil.which("aapt")
+        apkanalyzer = shutil.which("apkanalyzer")
+
+        if aapt:
+            result = run_command([
+                aapt, "dump", "xmltree",
+                str(path), "AndroidManifest.xml"
+            ])
+
+            if result and result.returncode == 0:
+                decoded_manifest = result.stdout
+
+        elif apkanalyzer:
+            result = run_command([
+                apkanalyzer, "manifest", "print",
+                str(path)
+            ])
+
+            if result and result.returncode == 0:
+                decoded_manifest = result.stdout
+
+        if decoded_manifest:
+            report["details"]["decoded_manifest"] = (
+                decoded_manifest[:12000]
+            )
+
+            for flag in (
+                "debuggable",
+                "allowBackup",
+                "usesCleartextTraffic"
+            ):
+                if re.search(
+                    rf'{flag}="true"',
+                    decoded_manifest,
+                    re.I
+                ):
+                    add(
+                        report,
+                        "medium",
+                        f"إعداد Android مفعّل: {flag}",
+                        f"{flag}=true",
+                        "قد يضعف حماية التطبيق.",
+                        "راجع إعدادات نسخة الإنتاج.",
+                        "عالٍ"
+                    )
+
+        else:
+            report["details"]["manifest_note"] = (
+                "لم تتوفر أداة فك Binary XML. "
+                "قد لا يكون استخراج جميع الصلاحيات مكتملاً."
+            )
+
+        dex_files = [
+            name for name in names
+            if re.fullmatch(r"classes\d*\.dex", name)
+        ]
+
+        report["details"]["dex_files"] = dex_files
+
+        dex_strings = []
+
+        for dex in dex_files[:10]:
+            dex_strings.extend(
+                strings_from_bytes(
+                    archive.read(dex)
+                )
+            )
+
+        joined = "\n".join(dex_strings).lower()
+
+        report["details"]["dex_urls"] = sorted(
+            set(
+                re.findall(
+                    r"https?://[^\s\"'<>]+",
+                    "\n".join(dex_strings),
+                    re.I
+                )
+            )
+        )[:100]
+
+        for level, indicators in INDICATORS.items():
+
+            for indicator in indicators:
+
+                if indicator in joined:
+                    add(
+                        report,
+                        level,
+                        f"مؤشر نصي داخل DEX: {indicator}",
+                        "ظهر النص ضمن بيانات DEX.",
+                        "النص وحده لا يثبت سلوكاً ضاراً.",
+                        "افحص الدالة والسياق باستخدام JADX.",
+                        "منخفض"
+                    )
+
+        native = [
+            name for name in names
+            if name.startswith("lib/")
+            and name.endswith(".so")
+        ]
+
+        report["details"]["native_libraries"] = native
+
+        if native:
+            add(
+                report,
+                "info",
+                "مكتبات أصلية موجودة",
+                ", ".join(native[:30]),
+                "قد تحتوي المكتبات على منطق لا يظهر في فحص النصوص.",
+                "حلل ملفات SO باستخدام أدوات ELF.",
+                "عالٍ"
+            )
+
+        # Signature presence alone is not proof of trust.
+        signature_files = [
+            name for name in names
+            if name.startswith("META-INF/")
+            and name.upper().endswith(
+                (".RSA", ".DSA", ".EC")
+            )
+        ]
+
+        report["details"]["legacy_signature_files"] = (
+            signature_files
+        )
+
+        apksigner = shutil.which("apksigner")
+
+        if apksigner:
+            result = run_command([
+                apksigner, "verify",
+                "--verbose",
+                "--print-certs",
+                str(path)
+            ])
+
+            if result:
+                report["details"]["apksigner"] = (
+                    result.stdout + result.stderr
+                )[:5000]
+
+                if result.returncode != 0:
+                    add(
+                        report,
+                        "high",
+                        "فشل التحقق من توقيع APK",
+                        result.stderr or result.stdout,
+                        "تعذر إثبات سلامة توقيع التطبيق.",
+                        "احصل على التطبيق من مصدره الرسمي.",
+                        "عالٍ"
+                    )
+
+
+def analyze_pe(raw, report):
+
+    if len(raw) < 64 or raw[:2] != b"MZ":
+        add(
+            report,
+            "high",
+            "توقيع PE غير موجود",
+            "لم يتم العثور على MZ.",
+            "الملف قد لا يكون EXE صالحاً.",
+            "تحقق من نوع الملف الحقيقي.",
+            "عالٍ"
+        )
+        return
+
+    try:
+        offset = struct.unpack_from(
+            "<I", raw, 0x3C
+        )[0]
+
+        if (
+            offset + 24 > len(raw)
+            or raw[offset:offset + 4] != b"PE\0\0"
+        ):
+            raise ValueError("PE signature missing")
+
+        (
+            machine,
+            section_count,
+            timestamp,
+            symbol_pointer,
+            symbol_count,
+            optional_size,
+            characteristics
+        ) = struct.unpack_from(
+            "<HHIIIHH",
+            raw,
+            offset + 4
+        )
+
+        optional = offset + 24
+
+        magic = struct.unpack_from(
+            "<H", raw, optional
+        )[0]
+
+        is64 = magic == 0x20B
+
+        data_dir = optional + (
+            112 if is64 else 96
+        )
+
+        section_offset = optional + optional_size
+
+        sections = []
+
+        for index in range(min(section_count, 96)):
+
+            pos = section_offset + index * 40
+
+            if pos + 40 > len(raw):
+                break
+
+            name = raw[pos:pos + 8].rstrip(
+                b"\0"
+            ).decode("ascii", "replace")
+
+            virtual_size, virtual_address, raw_size, raw_pointer = (
+                struct.unpack_from("<IIII", raw, pos + 8)
+            )
+
+            content = b""
+
+            if (
+                raw_pointer < len(raw)
+                and raw_size > 0
+            ):
+                content = raw[
+                    raw_pointer:
+                    min(len(raw), raw_pointer + raw_size)
+                ]
+
+            section_entropy = entropy(content)
+
+            sections.append({
+                "name": name,
+                "virtual_size": virtual_size,
+                "raw_size": raw_size,
+                "entropy": round(section_entropy, 3)
+            })
+
+            if (
+                section_entropy > 7.2
+                and raw_size > 4096
+            ):
+                add(
+                    report,
+                    "medium",
+                    f"قسم PE عالي العشوائية: {name}",
+                    f"Entropy={section_entropy:.2f}",
+                    "قد يدل على ضغط أو تشفير، وليس دليلاً قاطعاً على البرمجيات الخبيثة.",
+                    "افحص القسم بأداة تحليل PE متخصصة.",
+                    "متوسط"
+                )
+
+        report["details"]["pe"] = {
+            "machine": hex(machine),
+            "is_64_bit": is64,
+            "sections": sections,
+            "timestamp_raw": timestamp,
+            "characteristics": hex(characteristics)
+        }
+
+        certificate_entry = data_dir + 8 * 4
+
+        if certificate_entry + 8 <= len(raw):
+
+            cert_offset, cert_size = struct.unpack_from(
+                "<II", raw, certificate_entry
+            )
+
+            report["details"]["authenticode_present"] = bool(
+                cert_offset and cert_size
+            )
+
+            if not cert_offset or not cert_size:
+                add(
+                    report,
+                    "low",
+                    "لم يظهر جدول Authenticode",
+                    "لم يتم العثور على جدول شهادة في PE.",
+                    "غياب التوقيع لا يعني أن الملف خبيث.",
+                    "فضّل البرامج الموقعة من ناشر معروف.",
+                    "عالٍ"
+                )
+
+        try:
+            import pefile
+
+            pe = pefile.PE(data=raw)
+
+            imports = []
+
+            for entry in getattr(
+                pe, "DIRECTORY_ENTRY_IMPORT", []
+            ):
+
+                dll = (
+                    entry.dll.decode(
+                        "ascii", "replace"
+                    )
+                    if entry.dll else ""
+                )
+
+                functions = [
+                    item.name.decode(
+                        "ascii", "replace"
+                    )
+                    if item.name else str(item.ordinal)
+                    for item in entry.imports[:200]
+                ]
+
+                imports.append({
+                    "dll": dll,
+                    "functions": functions
+                })
+
+            report["details"]["imports"] = imports
+
+            import_text = " ".join(
+                function
+                for item in imports
+                for function in item["functions"]
+            ).lower()
+
+            for indicator in (
+                "writeprocessmemory",
+                "createremotethread",
+                "setwindowshookex",
+                "internetopena",
+                "urldownloadtofile"
+            ):
+
+                if indicator in import_text:
+                    add(
+                        report,
+                        "medium",
+                        f"استيراد API حساس: {indicator}",
+                        "ظهر ضمن جدول Imports.",
+                        "قد يستخدمه برنامج مشروع أو خبيث.",
+                        "راجع مواضع الاستدعاء وسياقها.",
+                        "متوسط"
+                    )
+
+        except ImportError:
+            report["details"]["imports_note"] = (
+                "يمكن تثبيت pefile لتحليل Imports: "
+                "pip install pefile"
+            )
+
+    except Exception as exc:
+        add(
+            report,
+            "medium",
+            "تعذر تحليل بعض حقول PE",
+            str(exc),
+            "قد تكون البنية غير قياسية.",
+            "افحص الملف بأداة PE متخصصة.",
+            "عالٍ"
+        )
+
+
+def analyze_file(file_name):
+
+    path = Path(file_name).expanduser().resolve()
+
+    if not path.is_file():
+        raise FileNotFoundError("الملف غير موجود.")
+
+    if path.stat().st_size > MAX_FILE_SIZE:
+        raise ValueError("حجم الملف أكبر من 300MB.")
+
+    extension = path.suffix.lower()
+
+    if extension not in (".exe", ".apk"):
+        raise ValueError("الامتدادات المدعومة EXE وAPK.")
+
+    raw = path.read_bytes()
+
+    report = report_new(
+        "Static File Security Analysis",
+        path
+    )
+
+    report["file"] = {
+        "name": path.name,
+        "size": len(raw),
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "extension": extension
+    }
+
+    strings = strings_from_bytes(raw)
+
+    combined = "\n".join(strings).lower()
+
+    report["details"]["embedded_urls"] = sorted(
+        set(
+            re.findall(
+                r"https?://[^\s\"'<>]+",
+                "\n".join(strings),
+                re.I
+            )
+        )
+    )[:200]
+
+    for level, indicators in INDICATORS.items():
+
+        for indicator in indicators:
+
+            if indicator in combined:
+                add(
+                    report,
+                    level,
+                    f"مؤشر نصي محتمل: {indicator}",
+                    "تم العثور على النص داخل الملف.",
+                    "وجود النص لا يثبت تنفيذ وظيفة ضارة.",
+                    "افحص موضع استخدام النص في الكود.",
+                    "منخفض"
+                )
+
+    report["details"]["interesting_strings"] = [
+        item[:250]
+        for item in strings
+        if any(
+            word in item.lower()
+            for word in (
+                "powershell",
+                "cmd.exe",
+                "appdata",
+                "camera",
+                "microphone",
+                "location",
+                "sms",
+                "password",
+                "token",
+                "startup"
+            )
+        )
+    ][:200]
+
+    if extension == ".apk":
+        analyze_apk(path, report)
+    else:
+        analyze_pe(raw, report)
+
+    clamscan = shutil.which("clamscan")
+
+    if clamscan:
+
+        result = run_command([
+            clamscan,
+            "--no-summary",
+            str(path)
+        ], timeout=120)
+
+        if result:
+
+            output = result.stdout + result.stderr
+
+            report["details"]["clamav"] = output[:3000]
+
+            if "FOUND" in output:
+                add(
+                    report,
+                    "high",
+                    "ClamAV رصد تهديداً",
+                    output.strip(),
+                    "محرك مضاد الفيروسات صنف الملف كتهديد.",
+                    "اعزل الملف ولا تشغله.",
+                    "عالٍ"
+                )
+
+    report["analysis_limits"] = [
+        "التحليل ساكن ولا يشغّل الملف.",
+        "لا يثبت غياب التجسس أو البرمجيات الخبيثة.",
+        "صلاحيات Android لا تثبت التجسس وحدها.",
+        "تحليل Manifest قد يكون محدوداً دون أدوات Android.",
+        "المؤشرات النصية احتمالية وتحتاج مراجعة يدوية."
+    ]
+
+    return finish(report)
+
+
+def save_report(report, formats, output="reports"):
+
+    folder = Path(output)
+    folder.mkdir(parents=True, exist_ok=True)
+
+    stamp = datetime.datetime.now().strftime(
+        "%Y%m%d_%H%M%S"
+    )
+
+    target = re.sub(
+        r"[^A-Za-z0-9_.-]+",
+        "_",
+        str(report["target"])
+    )[-45:]
+
+    base = folder / f"Hax203_{target}_{stamp}"
+
+    saved = []
+
+    for fmt in formats:
+
+        fmt = fmt.lower().strip()
+
+        if fmt not in ("html", "json", "txt", "csv"):
+            continue
+
+        destination = Path(
+            str(base) + "." + fmt
+        )
+
+        if fmt == "json":
+
+            destination.write_text(
+                json.dumps(
+                    report,
+                    ensure_ascii=False,
+                    indent=2
+                ),
+                encoding="utf-8"
+            )
+
+        elif fmt == "txt":
+
+            lines = [
+                "Hax203 Security Report",
+                f"Target: {report['target']}",
+                f"Verdict: {report['verdict']}",
+                f"Risk: {report['risk_level_ar']}",
+                f"Risk Score: {report['risk_score']}",
+                f"Findings: {report['finding_count']}",
+                "=" * 70
+            ]
+
+            for item in report["findings"]:
+
+                lines.extend([
+                    f"[{item['severity'].upper()}] {item['title']}",
+                    f"Evidence: {item['evidence']}",
+                    f"Impact: {item['impact']}",
+                    f"Fix: {item['remediation']}",
+                    f"Confidence: {item['confidence']}",
+                    f"Reference: {item['reference']}",
+                    ""
+                ])
+
+            lines.extend([
+                "DETAILS",
+                json.dumps(
+                    report["details"],
+                    ensure_ascii=False,
+                    indent=2
+                )
+            ])
+
+            destination.write_text(
+                "\n".join(lines),
+                encoding="utf-8"
+            )
+
+        elif fmt == "csv":
+
+            fields = [
+                "severity",
+                "title",
+                "evidence",
+                "impact",
+                "remediation",
+                "confidence",
+                "reference"
+            ]
+
+            with destination.open(
+                "w",
+                newline="",
+                encoding="utf-8-sig"
+            ) as file:
+
+                writer = csv.DictWriter(
+                    file,
+                    fieldnames=fields
+                )
+
+                writer.writeheader()
+                writer.writerows(report["findings"])
+
+        elif fmt == "html":
+
+            rows = ""
+
+            for item in report["findings"]:
+
+                rows += "<tr>"
+
+                for key in (
+                    "severity",
+                    "title",
+                    "evidence",
+                    "impact",
+                    "remediation",
+                    "confidence",
+                    "reference"
+                ):
+
+                    rows += (
+                        "<td>"
+                        + html.escape(str(item.get(key, "")))
+                        + "</td>"
+                    )
+
+                rows += "</tr>"
+
+            details = html.escape(
+                json.dumps(
+                    report["details"],
+                    ensure_ascii=False,
+                    indent=2
+                )
+            )
+
+            page = f"""<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<title>Hax203 Security Report</title>
+<style>
+body{{font-family:Arial;background:#0b1220;color:#e5edf8;margin:25px}}
+main{{max-width:1200px;margin:auto}}
+section{{background:#17243a;padding:18px;border-radius:12px;margin:16px 0;overflow:auto}}
+table{{width:100%;border-collapse:collapse}}
+td,th{{padding:10px;border-bottom:1px solid #34445d;text-align:right;vertical-align:top}}
+th{{color:#7dd3fc}}
+pre{{white-space:pre-wrap;overflow-wrap:anywhere}}
+</style>
+<main>
+<h1>Hax203 — تقرير أمني</h1>
+<p>المطور: مشتعل</p>
+<section>
+<h2>{html.escape(report['tool'])}</h2>
+<p>الهدف: {html.escape(report['target'])}</p>
+<p>النتيجة: {html.escape(report['verdict'])}</p>
+<p>مستوى الخطورة: {html.escape(report['risk_level_ar'])}</p>
+<p>درجة المخاطر: {report['risk_score']}/100</p>
+<p>عدد النتائج: {report['finding_count']}</p>
+</section>
+<section>
+<h2>النتائج والأدلة والإصلاحات</h2>
+<table>
+<tr>
+<th>الخطورة</th><th>النتيجة</th><th>الدليل</th>
+<th>الأثر</th><th>الإصلاح</th><th>الثقة</th><th>المسار</th>
+</tr>
+{rows}
+</table>
+</section>
+<section>
+<h2>التفاصيل</h2>
+<pre>{details}</pre>
+</section>
+<p>النتائج لا تمثل ضماناً أمنياً.</p>
+</main>
+</html>"""
+
+            destination.write_text(
+                page,
+                encoding="utf-8"
+            )
+
+        saved.append(str(destination.resolve()))
+
+    return saved
+
+
+def print_report(report):
+
+    print("\n" + "=" * 70)
+    print("الهدف:", report["target"])
+    print("النتيجة:", report["verdict"])
+    print("مستوى الخطورة:", report["risk_level_ar"])
+    print("درجة المخاطر:", report["risk_score"], "/100")
+    print("عدد النتائج:", report["finding_count"])
+    print("=" * 70)
+
+    if not report["findings"]:
+        print("لم يتم رصد نتائج ضمن الاختبارات المنفذة.")
+        print("هذا لا يعني أن الهدف آمن.")
+
+    for item in report["findings"]:
+
+        print(
+            f"\n[{item['severity'].upper()}] "
+            f"{item['title']}"
+        )
+
+        print("الدليل:", item["evidence"])
+        print("الأثر:", item["impact"])
+        print("الإصلاح:", item["remediation"])
+        print("الثقة:", item["confidence"])
+
+        if item["reference"]:
+            print("المسار:", item["reference"])
+
+    print("=" * 70)
+
+
+def export_report(report):
+
+    value = input(
+        "صيغ التقرير [html,json,txt,csv] "
+        "اتركه فارغاً لاستخدام الكل: "
+    ).strip()
+
+    formats = (
+        [x.strip() for x in value.split(",")]
+        if value
+        else ["html", "json", "txt", "csv"]
+    )
+
+    for path in save_report(report, formats):
+        print("[+] تم حفظ التقرير:", path)
+
+
+def developer_section():
+
+    print("""
+================================================
+Hax203
+Developer: مشتعل
+
+A channel by an Arab Muslim Ethical hacker
+seeking to spread goodness and sound technology
+among you, to steer clear of the children of the clowns.
+
+قناة يديرها هاكر أخلاقي عربي مسلم يسعى لنشر
+الخير والتكنولوجيا السليمة بينكم،
+لتجنب أبناء المهرجين.
+
+Telegram:
+https://t.me/X909L
+
+YouTube:
+https://www.youtube.com/@Q1_X23
+
+GitHub:
+https://github.com/DEVFID12
+
+Facebook:
+https://www.facebook.com/share/1CY3erqFJ9/
+================================================
+""")
+
+
+def menu():
+
+    while True:
+
+        print(r"""
  _   _ ____  ___ ____  ___ _____
 | | | |  _ \|_ _|___ \/ _ \___ /
 | |_| | |_) || |  __) | | | ||_ \
 |  _  |  __/ | | / __/| |_| |__) |
-|_| |_|_|   |___|_____|\___/____/
+|_| |_|_|   |___|_____| \___/____/
 """)
-    print(f"{APP_NAME}  |  White Hat Security Toolkit  |  v{VERSION}")
-    print(f"Developer: {DEVELOPER}")
-    print("-" * 64)
 
-def normalize_url(value):
-    value = value.strip()
-    if not value:
-        raise ValueError("لم يتم إدخال رابط.")
-    if "://" not in value:
-        value = "https://" + value
-    parsed = urllib.parse.urlparse(value)
-    if parsed.scheme not in ("http", "https") or not parsed.hostname:
-        raise ValueError("الرابط غير صالح. استخدم http أو https.")
-    return value
+        print(
+            f"{APP} | White Hat Security Toolkit "
+            f"| v{VERSION}"
+        )
 
-def request_url(url, method="GET", headers=None, max_bytes=MAX_DOWNLOAD):
-    req_headers = {"User-Agent": f"{APP_NAME}/{VERSION} (security-audit; contact: local-user)"}
-    if headers:
-        req_headers.update(headers)
-    req = urllib.request.Request(url, headers=req_headers, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT, context=ssl.create_default_context()) as response:
-            body = response.read(max_bytes)
-            return {
-                "status": response.status,
-                "headers": dict(response.headers.items()),
-                "final_url": response.geturl(),
-                "body": body,
-            }
-    except urllib.error.HTTPError as exc:
-        body = exc.read(max_bytes)
-        return {"status": exc.code, "headers": dict(exc.headers.items()), "final_url": exc.geturl(), "body": body}
-    except Exception as exc:
-        return {"error": f"{type(exc).__name__}: {exc}"}
+        print("[1] فحص رابط")
+        print("[2] تدقيق موقع بتصريح")
+        print("[3] تدقيق موسع والبحث عن ملفات مكشوفة")
+        print("[4] تحليل EXE / APK")
+        print("[5] قسم المطور")
+        print("[6] خروج")
 
-def score_findings(findings):
-    score = 0
-    for item in findings:
-        severity = item.get("severity", "info")
-        score += {"critical": 25, "high": 15, "medium": 8, "low": 3, "info": 0}.get(severity, 0)
-    score = min(score, 100)
-    level = "منخفض" if score < 20 else "متوسط" if score < 45 else "مرتفع" if score < 70 else "حرج"
-    return score, level
-
-def scan_url(url):
-    result = {"tool": "URL Security Check", "target": url, "created_at": now_iso(), "findings": [], "details": {}}
-    parsed = urllib.parse.urlparse(url)
-    host = parsed.hostname
-    if parsed.scheme != "https":
-        result["findings"].append({"severity": "medium", "title": "الاتصال لا يستخدم HTTPS", "detail": "البيانات قد تنتقل دون تشفير."})
-    else:
-        result["findings"].append({"severity": "info", "title": "استخدام HTTPS", "detail": "تم طلب الرابط عبر HTTPS؛ هذا لا يثبت أن الموقع موثوق."})
-    try:
-        infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
-        ips = sorted({entry[4][0] for entry in infos})
-        result["details"]["resolved_ips"] = ips
-    except Exception as exc:
-        result["findings"].append({"severity": "low", "title": "تعذر حل DNS", "detail": str(exc)})
-    if parsed.username or parsed.password:
-        result["findings"].append({"severity": "high", "title": "بيانات دخول داخل الرابط", "detail": "الرابط يحتوي على اسم مستخدم أو كلمة مرور ضمن العنوان."})
-    if host and host.startswith("xn--"):
-        result["findings"].append({"severity": "medium", "title": "نطاق بصيغة Punycode", "detail": "تحقق من احتمال تشابه الأحرف في اسم النطاق."})
-    if host and re.match(r"^\d{1,3}(?:\.\d{1,3}){3}$", host):
-        result["findings"].append({"severity": "medium", "title": "الرابط يستخدم عنوان IP مباشرة", "detail": "تحقق من هوية الخادم قبل إدخال أي بيانات."})
-    response = request_url(url, method="GET", headers={"Range": "bytes=0-65535"}, max_bytes=65536)
-    if "error" in response:
-        result["findings"].append({"severity": "low", "title": "تعذر جلب الصفحة", "detail": response["error"]})
-    else:
-        result["details"].update({
-            "http_status": response["status"],
-            "final_url": response["final_url"],
-            "server_header": response["headers"].get("Server", ""),
-            "content_type": response["headers"].get("Content-Type", ""),
-        })
-        if urllib.parse.urlparse(response["final_url"]).hostname != host:
-            result["findings"].append({"severity": "medium", "title": "إعادة توجيه إلى نطاق آخر", "detail": f"الوجهة النهائية: {response['final_url']}"})
-        body_text = response["body"].decode("utf-8", "ignore").lower()
-        if any(term in body_text for term in ("verify your account", "confirm your password", "أدخل كلمة المرور", "تأكيد حسابك")):
-            result["findings"].append({"severity": "info", "title": "نص يطلب التحقق من الحساب", "detail": "هذه إشارة للمراجعة فقط وليست دليلاً على التصيد."})
-    if parsed.scheme == "https":
-        try:
-            ctx = ssl.create_default_context()
-            with socket.create_connection((host, parsed.port or 443), timeout=TIMEOUT) as sock:
-                with ctx.wrap_socket(sock, server_hostname=host) as tls:
-                    cert = tls.getpeercert()
-                    result["details"]["tls"] = {
-                        "version": tls.version(),
-                        "issuer": cert.get("issuer"),
-                        "not_after": cert.get("notAfter"),
-                    }
-        except Exception as exc:
-            result["findings"].append({"severity": "high", "title": "تعذر التحقق من شهادة TLS", "detail": str(exc)})
-    score, level = score_findings(result["findings"])
-    result["risk_score"], result["risk_level"] = score, level
-    result["summary"] = "نتيجة إرشادية؛ لا تعتمد على هذا الفحص وحده لاتخاذ قرار أمني."
-    return result
-
-def audit_website(url, authorized=False):
-    if not authorized:
-        raise PermissionError("يتطلب اختبار الموقع تأكيد امتلاكك له أو حصولك على تصريح مكتوب.")
-    result = {"tool": "Authorized Website Security Audit", "target": url, "created_at": now_iso(), "findings": [], "details": {}}
-    parsed = urllib.parse.urlparse(url)
-    host = parsed.hostname
-    response = request_url(url)
-    if "error" in response:
-        result["findings"].append({"severity": "low", "title": "تعذر الوصول للموقع", "detail": response["error"]})
-    else:
-        result["details"].update({"status": response["status"], "final_url": response["final_url"]})
-        headers = {k.lower(): v for k, v in response["headers"].items()}
-        for key, label in SECURITY_HEADERS.items():
-            if key not in headers:
-                result["findings"].append({"severity": "low", "title": f"ترويسة حماية غير موجودة: {label}", "detail": f"لم يتم العثور على {label} في الاستجابة."})
-            else:
-                result["findings"].append({"severity": "info", "title": f"ترويسة موجودة: {label}", "detail": headers[key][:300]})
-        if "server" in headers:
-            result["details"]["server_banner"] = headers["server"][:200]
-            result["findings"].append({"severity": "info", "title": "الخادم يكشف ترويسة Server", "detail": "راجع ما إذا كان كشف تفاصيل الإصدار ضرورياً."})
-    for path in ("/robots.txt", "/.well-known/security.txt"):
-        probe = urllib.parse.urljoin(url.rstrip("/") + "/", path.lstrip("/"))
-        check = request_url(probe, max_bytes=32768)
-        if "error" not in check and check["status"] == 200:
-            result["details"][path] = check["body"].decode("utf-8", "replace")[:4000]
-            result["findings"].append({"severity": "info", "title": f"تم العثور على {path}", "detail": "تم حفظ مقتطف من الملف في تفاصيل التقرير."})
-    try:
-        result["details"]["dns"] = sorted({x[4][0] for x in socket.getaddrinfo(host, None)})
-    except Exception as exc:
-        result["findings"].append({"severity": "low", "title": "تعذر فحص DNS", "detail": str(exc)})
-    if parsed.scheme == "https":
-        try:
-            with socket.create_connection((host, parsed.port or 443), timeout=TIMEOUT) as sock:
-                with ssl.create_default_context().wrap_socket(sock, server_hostname=host) as tls:
-                    result["details"]["tls"] = {"version": tls.version(), "cipher": tls.cipher()[0] if tls.cipher() else None}
-        except Exception as exc:
-            result["findings"].append({"severity": "high", "title": "مشكلة في TLS", "detail": str(exc)})
-    score, level = score_findings(result["findings"])
-    result["risk_score"], result["risk_level"] = score, level
-    result["scope_note"] = "فحص سلبي محدود: لا يستغل الثغرات ولا يرسل حمولات هجومية ولا يجري تخمين كلمات مرور."
-    return result
-
-def sha256_file(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-def printable_strings(data, min_len=5):
-    pattern = rb"[\x20-\x7e]{" + str(min_len).encode() + rb",}"
-    return [x.decode("ascii", "ignore") for x in re.findall(pattern, data)]
-
-def analyze_file(path):
-    path = Path(path).expanduser().resolve()
-    if not path.is_file():
-        raise FileNotFoundError(f"الملف غير موجود: {path}")
-    ext = path.suffix.lower()
-    if ext not in (".exe", ".apk"):
-        raise ValueError("الامتدادات المدعومة حالياً: EXE وAPK.")
-    if path.stat().st_size > 250 * 1024 * 1024:
-        raise ValueError("حجم الملف أكبر من الحد الآمن للتحليل (250MB).")
-    raw = path.read_bytes()
-    strings = printable_strings(raw)
-    lower_strings = [s.lower() for s in strings]
-    result = {
-        "tool": "Static EXE/APK Analyzer",
-        "target": str(path),
-        "created_at": now_iso(),
-        "file": {"name": path.name, "size_bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest(), "extension": ext},
-        "findings": [],
-        "details": {"urls": sorted({s for s in strings if re.match(r"https?://", s, re.I)})[:200]},
-        "analysis_mode": "static_only",
-    }
-    joined = "\n".join(lower_strings)
-    for level, words in RISK_WORDS.items():
-        for word in words:
-            if word in joined:
-                result["findings"].append({"severity": "high" if level == "high" else "medium", "title": f"مؤشر نصي مشبوه: {word}", "detail": "ظهور هذا النص لا يثبت وجود برمجية خبيثة؛ يلزم فحص سياقه."})
-    if ext == ".apk":
-        try:
-            with zipfile.ZipFile(path) as archive:
-                names = archive.namelist()
-                result["details"]["apk_entries"] = names[:300]
-                if "AndroidManifest.xml" in names:
-                    manifest = archive.read("AndroidManifest.xml")
-                    # Android binary XML is not decoded by ElementTree; search permission strings in raw bytes.
-                    manifest_text = manifest.decode("utf-8", "ignore")
-                    found = []
-                    for perm, label in SUSPICIOUS_PERMISSIONS.items():
-                        if perm.encode() in manifest or perm in manifest_text:
-                            found.append({"permission": perm, "meaning": label})
-                            result["findings"].append({"severity": "medium", "title": f"صلاحية حساسة: {perm}", "detail": label})
-                    result["details"]["sensitive_permissions"] = found
-                else:
-                    result["findings"].append({"severity": "low", "title": "ملف Manifest غير موجود", "detail": "تعذر تحليل صلاحيات التطبيق."})
-                dex_files = [n for n in names if n.endswith(".dex")]
-                result["details"]["dex_files"] = dex_files
-                if any("lib/" in n and n.endswith(".so") for n in names):
-                    result["findings"].append({"severity": "info", "title": "يحتوي على مكتبات أصلية", "detail": "راجع المكتبات الأصلية عند إجراء تحليل أعمق."})
-        except zipfile.BadZipFile:
-            result["findings"].append({"severity": "high", "title": "بنية APK غير صالحة", "detail": "الملف لا يبدو أرشيف APK/ZIP سليماً."})
-    else:
-        if raw[:2] == b"MZ":
-            result["details"]["pe_header"] = "MZ header present"
-        else:
-            result["findings"].append({"severity": "medium", "title": "ترويسة EXE غير معتادة", "detail": "الملف لا يبدأ بتوقيع MZ المعتاد."})
-        if b"UPX" in raw[:1024 * 1024]:
-            result["findings"].append({"severity": "medium", "title": "مؤشر ضغط UPX", "detail": "قد يكون الملف مضغوطاً؛ الضغط ليس دليلاً على الضرر."})
-    result["details"]["interesting_strings"] = [s[:250] for s in strings if any(k in s.lower() for k in ("http", "powershell", "cmd.exe", "appdata", "camera", "microphone", "location", "sms", "password", "token"))][:150]
-    score, level = score_findings(result["findings"])
-    result["risk_score"], result["risk_level"] = score, level
-    result["summary"] = "تحليل ثابت فقط. لم يتم تشغيل الملف أو تثبيته. لا يمكن الجزم بخلوه من التجسس."
-    return result
-
-def flatten_findings(report):
-    rows = []
-    for item in report.get("findings", []):
-        rows.append({
-            "severity": item.get("severity", ""),
-            "title": item.get("title", ""),
-            "detail": item.get("detail", ""),
-        })
-    return rows
-
-def save_report(report, formats, output_dir="reports"):
-    outdir = Path(output_dir)
-    outdir.mkdir(parents=True, exist_ok=True)
-    stamp = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
-    safe_target = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(report.get("target", "report")))[-45:]
-    base = outdir / f"hax203_{safe_target}_{stamp}"
-    saved = []
-    for fmt in formats:
-        fmt = fmt.lower().strip()
-        dest = Path(str(base) + "." + fmt)
-        if fmt == "json":
-            dest.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-        elif fmt == "txt":
-            lines = [
-                f"{APP_NAME} - {report.get('tool')}",
-                f"Target: {report.get('target')}",
-                f"Created: {report.get('created_at')}",
-                f"Risk: {report.get('risk_level', 'غير محدد')} ({report.get('risk_score', 0)}/100)",
-                "=" * 72,
-            ]
-            for item in report.get("findings", []):
-                lines.extend([f"[{item.get('severity','info').upper()}] {item.get('title','')}", item.get("detail", ""), ""])
-            lines.extend(["", "DETAILS:", json.dumps(report.get("details", {}), ensure_ascii=False, indent=2)])
-            dest.write_text("\n".join(lines), encoding="utf-8")
-        elif fmt == "html":
-            findings = "".join(
-                f"<tr><td>{html.escape(str(x.get('severity','')))}</td><td>{html.escape(str(x.get('title','')))}</td><td>{html.escape(str(x.get('detail','')))}</td></tr>"
-                for x in report.get("findings", [])
-            )
-            details = html.escape(json.dumps(report.get("details", {}), ensure_ascii=False, indent=2))
-            page = f"""<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>Hax203 Report</title>
-<style>body{{font-family:Arial,sans-serif;background:#101827;color:#e8eef8;margin:32px}}main{{max-width:1100px;margin:auto}}section{{background:#1b2940;padding:20px;border-radius:12px;margin:16px 0}}table{{width:100%;border-collapse:collapse}}td,th{{padding:10px;border-bottom:1px solid #40516b;text-align:right}}code,pre{{white-space:pre-wrap;overflow-wrap:anywhere}}.muted{{color:#aab8cc}}</style>
-<main><h1>Hax203 — تقرير أمني</h1><p class="muted">المطور: مشتعل | {html.escape(str(report.get('created_at')))}</p>
-<section><h2>{html.escape(str(report.get('tool')))}</h2><p>الهدف: {html.escape(str(report.get('target')))}</p><h3>مستوى الخطورة: {html.escape(str(report.get('risk_level','غير محدد')))} — {report.get('risk_score',0)}/100</h3></section>
-<section><h2>النتائج</h2><table><tr><th>الخطورة</th><th>العنوان</th><th>التفاصيل</th></tr>{findings}</table></section>
-<section><h2>تفاصيل إضافية</h2><pre>{details}</pre></section><p class="muted">هذا التقرير آلي وإرشادي ولا يمثل ضماناً أمنياً.</p></main></html>"""
-            dest.write_text(page, encoding="utf-8")
-        elif fmt == "csv":
-            with dest.open("w", newline="", encoding="utf-8-sig") as f:
-                writer = csv.DictWriter(f, fieldnames=["severity", "title", "detail"])
-                writer.writeheader()
-                writer.writerows(flatten_findings(report))
-        else:
-            continue
-        saved.append(str(dest.resolve()))
-    return saved
-
-def print_report(report):
-    print("\n" + "=" * 64)
-    print(f"الهدف: {report.get('target')}")
-    print(f"درجة الخطورة: {report.get('risk_score', 0)}/100 — {report.get('risk_level', 'غير محدد')}")
-    print("-" * 64)
-    if not report.get("findings"):
-        print("لم يتم العثور على مؤشرات ضمن نطاق الفحص.")
-    for item in report.get("findings", []):
-        print(f"[{item.get('severity','INFO').upper()}] {item.get('title','')}")
-        print(textwrap.fill(str(item.get("detail", "")), width=76))
-        print()
-    print("=" * 64)
-
-def ask_export(report):
-    print("\nصيغ التقرير المتاحة: json, html, txt, csv")
-    raw = input("اختر الصيغ مفصولة بفواصل (الافتراضي: html,json,txt): ").strip()
-    formats = [x.strip() for x in raw.split(",") if x.strip()] if raw else ["html", "json", "txt"]
-    saved = save_report(report, formats)
-    for item in saved:
-        print(f"[+] تم حفظ التقرير: {item}")
-    if not saved:
-        print("لم يتم حفظ أي تقرير. الصيغ المدعومة: html,json,txt,csv")
-
-def developer_section():
-    print("\n" + "=" * 64)
-    print("قسم المطور — مشتعل")
-    print(DEVELOPER_INFO["description_en"])
-    print("\n" + DEVELOPER_INFO["description_ar"])
-    for name in ("Telegram", "YouTube", "GitHub", "Facebook"):
-        print(f"{name}: {DEVELOPER_INFO[name]}")
-    print("=" * 64)
-
-def menu():
-    while True:
-        banner()
-        print("[1] فحص أمان رابط")
-        print("[2] تدقيق أمني لموقع (بتصريح فقط)")
-        print("[3] تحليل ملف EXE / APK")
-        print("[4] قسم المطور")
-        print("[5] خروج")
         choice = input("\nHax203 > ").strip()
+
         try:
+
             if choice == "1":
-                target = normalize_url(input("أدخل الرابط: "))
-                report = scan_url(target)
-                print_report(report)
-                ask_export(report)
-            elif choice == "2":
-                target = normalize_url(input("أدخل رابط الموقع: "))
-                confirm = input("هل تملك الموقع أو لديك تصريح مكتوب لاختباره؟ اكتب YES للمتابعة: ").strip()
+
+                url = normalize_url(
+                    input("الرابط: ")
+                )
+
+                report = scan_url(url)
+
+            elif choice in ("2", "3"):
+
+                url = normalize_url(
+                    input("رابط الموقع: ")
+                )
+
+                confirm = input(
+                    "هل تملك الموقع أو لديك تصريح مكتوب؟ "
+                    "اكتب YES للتأكيد: "
+                ).strip()
+
                 if confirm != "YES":
-                    print("تم الإلغاء. لا تختبر مواقع دون تصريح.")
-                    input("\nاضغط Enter للمتابعة...")
+                    print("تم الإلغاء.")
                     continue
-                report = audit_website(target, authorized=True)
-                print_report(report)
-                ask_export(report)
-            elif choice == "3":
-                path = input("مسار ملف EXE أو APK: ").strip().strip('"')
-                report = analyze_file(path)
-                print_report(report)
-                ask_export(report)
+
+                report = audit_website(
+                    url,
+                    authorized=True,
+                    deep=(choice == "3")
+                )
+
             elif choice == "4":
-                developer_section()
+
+                file_name = input(
+                    "مسار ملف EXE/APK: "
+                ).strip().strip('"')
+
+                report = analyze_file(file_name)
+
             elif choice == "5":
-                print("شكراً لاستخدام Hax203.")
+
+                developer_section()
+                input("Enter للعودة...")
+                continue
+
+            elif choice == "6":
                 break
+
             else:
                 print("اختيار غير صحيح.")
+                continue
+
+            print_report(report)
+            export_report(report)
+
         except KeyboardInterrupt:
             print("\nتم إيقاف العملية.")
+
         except Exception as exc:
-            print(f"[!] خطأ: {type(exc).__name__}: {exc}")
-        input("\nاضغط Enter للعودة للقائمة...")
+            print(
+                "[!] خطأ:",
+                type(exc).__name__,
+                str(exc)
+            )
+
+        input("\nEnter للعودة للقائمة...")
+
 
 def main():
-    parser = argparse.ArgumentParser(description=f"{APP_NAME} - White Hat Security Toolkit")
-    parser.add_argument("--url", help="فحص أمان رابط")
-    parser.add_argument("--website", help="تدقيق سلبي لموقع تملك تصريحاً لاختباره")
-    parser.add_argument("--authorized", action="store_true", help="تأكيد امتلاك تصريح اختبار الموقع")
-    parser.add_argument("--file", help="تحليل ملف EXE أو APK")
-    parser.add_argument("--formats", default="html,json,txt", help="صيغ التقارير: html,json,txt,csv")
-    parser.add_argument("--output", default="reports", help="مجلد حفظ التقارير")
-    parser.add_argument("--developer", action="store_true", help="عرض قسم المطور")
+
+    parser = argparse.ArgumentParser(
+        description="Hax203 White Hat Security Toolkit"
+    )
+
+    parser.add_argument("--url")
+    parser.add_argument("--website")
+    parser.add_argument("--authorized", action="store_true")
+    parser.add_argument("--deep", action="store_true")
+    parser.add_argument("--file")
+    parser.add_argument(
+        "--formats",
+        default="html,json,txt,csv"
+    )
+    parser.add_argument(
+        "--output",
+        default="reports"
+    )
+    parser.add_argument(
+        "--developer",
+        action="store_true"
+    )
+
     args = parser.parse_args()
+
     try:
+
         if args.developer:
             developer_section()
             return
-        report = None
+
         if args.url:
-            report = scan_url(normalize_url(args.url))
+            report = scan_url(
+                normalize_url(args.url)
+            )
+
         elif args.website:
-            report = audit_website(normalize_url(args.website), authorized=args.authorized)
+            report = audit_website(
+                normalize_url(args.website),
+                authorized=args.authorized,
+                deep=args.deep
+            )
+
         elif args.file:
             report = analyze_file(args.file)
+
         else:
             menu()
             return
+
         print_report(report)
-        formats = [x.strip() for x in args.formats.split(",") if x.strip()]
-        for saved in save_report(report, formats, args.output):
-            print(f"[+] Report saved: {saved}")
+
+        formats = [
+            x.strip()
+            for x in args.formats.split(",")
+            if x.strip()
+        ]
+
+        for path in save_report(
+            report,
+            formats,
+            args.output
+        ):
+            print("[+] Report:", path)
+
     except Exception as exc:
-        print(f"[!] {type(exc).__name__}: {exc}")
+
+        print(
+            "[!] Error:",
+            type(exc).__name__,
+            str(exc)
+        )
+
         sys.exit(2)
+
 
 if __name__ == "__main__":
     main()
